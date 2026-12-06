@@ -645,34 +645,46 @@ summary.ghs-comp-summary {
 }
 
 /* ── plugin settings ─────────────────────────────────────────────────────── */
-.ghs-settings {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  font-size: 0.8125rem;
-  color: var(--foreground);
+.ghs-set-heading {
+  margin: 0 0 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 600;
 }
 .ghs-set-row {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 1rem;
   border: 1px solid var(--border);
   border-radius: 10px;
   padding: 0.75rem 0.85rem;
+  font-size: 0.8125rem;
 }
 .ghs-set-text {
+  flex: 1;
   min-width: 0;
-  max-width: 42rem;
-}
-.ghs-set-title {
   font-weight: 600;
 }
 .ghs-set-desc {
   margin: 0.2rem 0 0;
   color: var(--muted-foreground);
   font-size: 0.75rem;
+  font-weight: normal;
+}
+.ghs-set-control {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+}
+@media (max-width: 767px), (pointer: coarse) {
+  .ghs-set-control {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
 .ghs-set-error {
+  margin: 0;
+  padding-block: 0.5rem;
   color: var(--destructive);
   font-size: 0.75rem;
 }

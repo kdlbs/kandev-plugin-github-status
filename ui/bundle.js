@@ -110,6 +110,9 @@
       refresh: "Refresh",
       refreshing: "Refreshing...",
       refreshLabel: "Refresh GitHub status",
+      settingsTitle: "Notifications",
+      settingsLabel: "Notify on status changes",
+      settingsDescription: "Show a toast when GitHub degrades or recovers.",
       details: "Show details for {{service}}",
       history: "View incident history",
       checked: "Checked {{time}}",
@@ -184,6 +187,10 @@
       refresh: "Atualizar",
       refreshing: "A atualizar...",
       refreshLabel: "Atualizar o estado do GitHub",
+      settingsTitle: "Notificações",
+      settingsLabel: "Notificar quando o estado mudar",
+      settingsDescription:
+        "Mostra uma notificação quando o serviço do GitHub se degrada ou recupera.",
       details: "Mostrar detalhes de {{service}}",
       history: "Ver histórico do incidente",
       checked: "Verificado {{time}}",
@@ -256,6 +263,9 @@
       refresh: "刷新",
       refreshing: "正在刷新...",
       refreshLabel: "刷新 GitHub 状态",
+      settingsTitle: "通知",
+      settingsLabel: "状态变化时通知",
+      settingsDescription: "GitHub 服务降级或恢复时显示弹出通知。",
       details: "显示 {{service}} 的详情",
       history: "查看事件历史",
       checked: "检查于{{time}}",
@@ -325,6 +335,9 @@
       refresh: "重新整理",
       refreshing: "正在重新整理...",
       refreshLabel: "重新整理 GitHub 狀態",
+      settingsTitle: "通知",
+      settingsLabel: "狀態變更時通知",
+      settingsDescription: "GitHub 服務降級或恢復時顯示彈出通知。",
       details: "顯示 {{service}} 的詳情",
       history: "查看事故記錄",
       checked: "檢查於{{time}}",
@@ -396,6 +409,9 @@
       refresh: "重新整理",
       refreshing: "正在重新整理...",
       refreshLabel: "重新整理 GitHub 狀態",
+      settingsTitle: "通知",
+      settingsLabel: "狀態變更時通知",
+      settingsDescription: "GitHub 服務降級或恢復時顯示彈出通知。",
       details: "顯示 {{service}} 的詳細資訊",
       history: "查看事件記錄",
       checked: "檢查於{{time}}",
@@ -468,6 +484,10 @@
       refresh: "更新",
       refreshing: "更新中...",
       refreshLabel: "GitHub の状態を更新",
+      settingsTitle: "通知",
+      settingsLabel: "状態の変化を通知",
+      settingsDescription:
+        "GitHub のサービス低下時や復旧時にトースト通知を表示します。",
       details: "{{service}} の詳細を表示",
       history: "インシデントの履歴を表示",
       checked: "確認: {{time}}",
@@ -542,6 +562,10 @@
       refresh: "새로고침",
       refreshing: "새로고침 중...",
       refreshLabel: "GitHub 상태 새로고침",
+      settingsTitle: "알림",
+      settingsLabel: "상태가 변경되면 알림",
+      settingsDescription:
+        "GitHub 서비스가 저하되거나 복구되면 토스트 알림을 표시합니다.",
       details: "{{service}} 세부 정보 표시",
       history: "인시던트 기록 보기",
       checked: "확인: {{time}}",
@@ -860,8 +884,9 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(patch),
         })
-        .then((res) => res.json())
-        .then((settings) => {
+        .then(async (res) => {
+          const settings = await res.json();
+          if (!res.ok) throw new Error(settings.error || `HTTP ${res.status}`);
           if (state.payload) set({ payload: { ...state.payload, settings } });
           return settings;
         });
@@ -1534,13 +1559,20 @@
       const { payload } = useStatus();
       const [saving, setSaving] = React.useState(false);
       const [error, setError] = React.useState(null);
+      const t = useActionTranslator(host);
       const enabled =
         payload && payload.settings
           ? payload.settings.notifyOnTransition
           : true;
 
-      const Switch = host.ui && host.ui.Switch;
-      const Label = host.ui && host.ui.Label;
+      const { SettingsSection, SettingsRow, Switch } = host.ui || {};
+      const hasSettingsRow = SettingsSection && SettingsRow;
+      const copy = PLUGIN_TRANSLATIONS.en;
+      const title = t("settingsTitle", copy.settingsTitle);
+      const label = t("settingsLabel", copy.settingsLabel);
+      const description = t("settingsDescription", copy.settingsDescription);
+      const controlId = "ghs-notify";
+      const descriptionId = "ghs-notify-help";
 
       const toggle = (next) => {
         setSaving(true);
@@ -1551,53 +1583,65 @@
           .finally(() => setSaving(false));
       };
 
+      const controlProps = {
+        id: controlId,
+        checked: enabled,
+        disabled: saving,
+        "aria-describedby": hasSettingsRow ? undefined : descriptionId,
+      };
       const control = Switch
-        ? h(Switch, {
-            id: "ghs-notify",
-            checked: enabled,
-            disabled: saving,
-            onCheckedChange: toggle,
-          })
+        ? h(Switch, { ...controlProps, onCheckedChange: toggle })
         : h("input", {
-            id: "ghs-notify",
+            ...controlProps,
             type: "checkbox",
-            checked: enabled,
-            disabled: saving,
+            role: "switch",
             onChange: (e) => toggle(e.target.checked),
           });
-
-      const text = h(
-        "div",
-        { className: "ghs-set-text" },
-        Label
-          ? h(
-              Label,
-              { htmlFor: "ghs-notify", className: "ghs-set-title" },
-              "Notify on status changes",
-            )
-          : h(
-              "span",
-              { className: "ghs-set-title" },
-              "Notify on status changes",
-            ),
-        h(
-          "p",
-          { className: "ghs-set-desc" },
-          "Show a toast when GitHub degrades or recovers. Only on a change — a steady outage is announced once, not every minute. The status-bar chip and the top-bar banner are always live.",
-        ),
-      );
+      const feedback = error
+        ? h("p", { className: "ghs-set-error", role: "alert" }, error)
+        : null;
 
       return h(
         "div",
         { className: "ghs-settings" },
-        h(
-          "div",
-          { className: "ghs-set-row" },
-          text,
-          h("span", { className: "ghs-spacer" }),
-          control,
-        ),
-        error ? h("div", { className: "ghs-set-error" }, error) : null,
+        hasSettingsRow
+          ? h(
+              SettingsSection,
+              { title },
+              h(SettingsRow, {
+                label,
+                description,
+                control,
+                controlId,
+                touchTarget: "switch",
+              }),
+              feedback,
+            )
+          : h(
+              React.Fragment,
+              null,
+              h("h3", { className: "ghs-set-heading" }, title),
+              h(
+                "div",
+                { className: "ghs-set-row" },
+                h(
+                  "div",
+                  { className: "ghs-set-text" },
+                  h("label", { htmlFor: controlId }, label),
+                  h(
+                    "p",
+                    { id: descriptionId, className: "ghs-set-desc" },
+                    description,
+                  ),
+                ),
+                h(
+                  "label",
+                  { htmlFor: controlId, className: "ghs-set-control" },
+                  control,
+                ),
+              ),
+              feedback,
+            ),
       );
     }
 
