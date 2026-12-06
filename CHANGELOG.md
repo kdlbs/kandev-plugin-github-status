@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0] - 2026-12-06
+
+### Changed
+
+- fix(settings): simplify GitHub Status notifications (9bf9660)
+
+
 ## [0.5.0] - 2026-11-06
 
 ### Changed
