@@ -132,6 +132,8 @@ function createPluginHarness({
   oldObjectHasOwn = false,
   payload,
   fetchStatus,
+  fetchSettings,
+  hostUI = {},
 }) {
   const React = createReact();
   const catalogs = {};
@@ -169,7 +171,7 @@ function createPluginHarness({
     clearTimeout() {},
   });
 
-  const ui = action ? { Action } : {};
+  const ui = { ...(action ? { Action } : {}), ...hostUI };
   const host = {
     React,
     jsx: element,
@@ -196,13 +198,15 @@ function createPluginHarness({
       },
     },
     api: {
-      fetch(path) {
+      fetch(path, options) {
         apiCalls.push(path);
         if (path.startsWith("webhooks/ack")) {
           return Promise.resolve({
             json: async () => ({ acknowledged: true }),
           });
         }
+        if (path === "webhooks/settings" && fetchSettings)
+          return fetchSettings(options);
         if (fetchStatus) return fetchStatus(path);
         return Promise.resolve({
           ok: true,
@@ -467,6 +471,106 @@ function textOf(tree) {
     ? String(tree)
     : "";
 }
+
+test("notification settings keep one labeled switch and preserve the saved value on failure (AC-PLUGINS-SETTINGS-008.3)", async (t) => {
+  function SettingsSection() {}
+  function SettingsRow() {}
+  function Switch() {}
+
+  const cases = [
+    ["standard row", { SettingsSection, SettingsRow, Switch }],
+    ["minimum host", { SettingsSection, Switch }],
+    ["native fallback", {}],
+  ];
+  for (const [name, hostUI] of cases)
+    await t.test(name, async () => {
+      const requests = [];
+      let respond;
+      const harness = createPluginHarness({
+        state: "healthy",
+        payload: { ...fixtures.healthy, settings: { notifyOnTransition: false } },
+        hostUI,
+        fetchSettings: ({ method, body }) => {
+          requests.push([method, JSON.parse(body)]);
+          return new Promise((resolve) => {
+            respond = resolve;
+          });
+        },
+      });
+      const Panel = findRegistration(harness.registrations, "plugin-settings");
+      const tree = await renderWithStatus(harness, Panel);
+      const rows = (panel) => walk(panel, (node) => node.type === SettingsRow);
+      const controls = (panel) => [
+        ...walk(
+          panel,
+          (node) => node.type === Switch || node.props.role === "switch",
+        ),
+        ...rows(panel).map((row) => row.props.control),
+      ];
+      const initialControls = controls(tree);
+      assert.equal(initialControls.length, 1);
+      const [initial] = initialControls;
+      assert.equal(initial.props.checked, false);
+
+      const label = "Notify on status changes";
+      const help = "Show a toast when GitHub degrades or recovers.";
+      if (hostUI.SettingsRow) {
+        const [section] = walk(tree, (node) => node.type === SettingsSection);
+        assert.ok(section);
+        assert.equal(section.props.title, "Notifications");
+        const [row] = rows(section);
+        assert.equal(row.props.label, label);
+        assert.equal(row.props.description, help);
+        assert.equal(row.props.controlId, initial.props.id);
+        assert.equal(row.props.touchTarget, "switch");
+      } else {
+        const labels = walk(
+          tree,
+          (node) => node.type === "label" && node.props.htmlFor === initial.props.id,
+        );
+        assert.ok(labels.some((node) => textOf(node) === label));
+        const [description] = walk(
+          tree,
+          (node) => node.type === "p" && node.props.id === initial.props["aria-describedby"],
+        );
+        assert.equal(textOf(description), help);
+      }
+
+      const control = () => controls(harness.React.render(Panel))[0].props;
+      const alert = () =>
+        textOf(
+          walk(harness.React.render(Panel), (node) => node.props.role === "alert")[0],
+        );
+      const toggle = () => {
+        const props = control();
+        if (props.onCheckedChange) props.onCheckedChange(true);
+        else props.onChange({ target: { checked: true } });
+      };
+
+      toggle();
+      assert.equal(control().disabled, true);
+      respond({
+        ok: false,
+        status: 500,
+        json: async () => ({ error: "Save unavailable" }),
+      });
+      await new Promise((resolve) => setImmediate(resolve));
+      assert.equal(control().checked, false);
+      assert.equal(control().disabled, false);
+      assert.equal(alert(), "Save unavailable");
+
+      toggle();
+      assert.equal(alert(), "");
+      respond({ ok: true, json: async () => ({ notifyOnTransition: true }) });
+      await new Promise((resolve) => setImmediate(resolve));
+      assert.equal(control().checked, true);
+      assert.equal(control().disabled, false);
+      assert.deepEqual(requests, [
+        ["POST", { notifyOnTransition: true }],
+        ["POST", { notifyOnTransition: true }],
+      ]);
+    });
+});
 
 async function openPanel(harness) {
   const chip = findRegistration(harness.registrations, "app-status-bar-right");
